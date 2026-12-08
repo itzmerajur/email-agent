@@ -12,6 +12,11 @@ load_dotenv()
 
 llm = ChatGoogleGenerativeAI(model=MODEL_NAME, max_retries=2)
 
+AVAILABLE_SLOTS = [
+    "Wednesday 11:00 AM IST",
+    "Thursday 3:30 PM IST",
+    "Friday 10:00 AM IST",
+]
 
 # 1. Custom State: every node reads from and updates this shared dictionary
 class EmailState(TypedDict, total=False):
@@ -85,6 +90,30 @@ def draft_reply_node(state: EmailState) -> dict:
     response = llm.invoke(prompt)
     return {"draft_reply": _extract_text(response.content)}
 
+def draft_meeting_reply_node(state: EmailState) -> dict:
+    """Step 2b: Draft a scheduling reply offering available calendar slots."""
+    email = state["email"]
+    triage = state["triage"]
+    slots_text = "\n".join(f"- {slot}" for slot in AVAILABLE_SLOTS)
+
+    print(
+        f"[Draft Meeting] Proposing slots (priority: {triage['priority']})...",
+        flush=True,
+    )
+
+    prompt = (
+        "Draft a concise, friendly professional email reply (under 90 words). "
+        "Return ONLY the email body text—no subject line.\n"
+        "Thank the sender for reaching out and offer these exact available time slots:\n"
+        f"{slots_text}\n"
+        "Ask them which slot works best.\n\n"
+        f"Original Email From: {email['sender']}\n"
+        f"Subject: {email['subject']}\n"
+        f"Body:\n{email['body']}"
+    )
+
+    response = llm.invoke(prompt)
+    return {"draft_reply": _extract_text(response.content)}
 
 def human_review_node(state: EmailState) -> dict:
     """Step 3: Pause execution and wait for the human to approve, edit, or reject."""
@@ -131,6 +160,8 @@ def route_after_triage(state: EmailState) -> str:
     triage = state["triage"]
     if triage["suggested_action"] == "archive" or not triage["needs_reply"]:
         return "archive"
+    elif triage["suggested_action"] == "propose_slots" or triage["category"] == "meeting_request":
+        return "draft_meeting_reply"
     return "draft_reply"
 
 
@@ -147,6 +178,7 @@ def build_email_agent():
     workflow.add_node("triage", triage_node)
     workflow.add_node("archive", archive_node)
     workflow.add_node("draft_reply", draft_reply_node)
+    workflow.add_node("draft_meeting_reply", draft_meeting_reply_node)
     workflow.add_node("human_review", human_review_node)
     workflow.add_node("send_reply", send_reply_node)
     workflow.add_node("discard", discard_node)
@@ -155,10 +187,11 @@ def build_email_agent():
     workflow.add_conditional_edges(
         "triage",
         route_after_triage,
-        {"archive": "archive", "draft_reply": "draft_reply"},
+        {"archive": "archive", "draft_reply": "draft_reply","draft_meeting_reply":"draft_meeting_reply"},
     )
     workflow.add_edge("archive", END)
     workflow.add_edge("draft_reply", "human_review")
+    workflow.add_edge("draft_meeting_reply", "human_review")
     workflow.add_conditional_edges(
         "human_review",
         route_after_review,

@@ -11,7 +11,7 @@ MODEL_NAME = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
 
 # 1. Define the exact JSON shape the LLM MUST return
 class EmailTriage(BaseModel):
-    category: Literal["urgent_client", "support", "billing", "newsletter", "spam"] = Field(
+    category: Literal["urgent_client", "meeting_request", "support", "billing", "newsletter", "spam"] = Field(
         description="The single best category for this email."
     )
     priority: Literal["high", "medium", "low"] = Field(
@@ -23,8 +23,8 @@ class EmailTriage(BaseModel):
     summary: str = Field(
         description="A concise 1-sentence summary of what the sender wants."
     )
-    suggested_action: Literal["draft_reply", "archive", "escalate"] = Field(
-        description="Use 'archive' for spam/newsletters, 'draft_reply' for normal requests, 'escalate' for angry clients or legal/security issues."
+    suggested_action: Literal["draft_reply","propose_slots", "archive", "escalate"] = Field(
+        description="Use 'archive' for spam/newsletters, 'draft_reply' for normal requests, 'propose_slots' for clients asking fro Demo ,'escalate' for angry clients or legal/security issues."
     )
 
 
@@ -52,6 +52,15 @@ SAMPLE_EMAILS = [
         "body": (
             "Hello, could you please resend the PDF invoice for our October subscription "
             "so our accounting team can close the books this week? Thanks!"
+        ),
+    },
+    {
+        "id": "email_004",
+        "sender": "john@driveproducts.com",
+        "subject": "Demo Call",
+        "body": (
+            "Hello, could you please arrange a 30 minute demo call by this week? "
+            "so our finance team can have hands on accountigng modules.Thanks!"
         ),
     },
 ]
